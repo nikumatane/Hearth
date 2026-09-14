@@ -89,6 +89,22 @@ func TestInstallWorkshopPackageRequiresStoppedServerAndServerCompatibility(t *te
 	}
 }
 
+func TestInstallWorkshopPackageRejectsExistingQuarantine(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(palworldRemovedModPath(root, "3767052724"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	service := &Service{
+		config: config.GameConfig{InstallDir: root, ProcessName: "PalServer.exe"}, platform: &fakePlatform{},
+	}
+	_, err := service.InstallWorkshopPackage(context.Background(), modmodel.PackageInstallRequest{
+		WorkshopID: "3767052724", FileName: "package.zip", Package: bytes.NewReader([]byte("placeholder")), Confirm: true,
+	})
+	if !errors.Is(err, panel.ErrUnsafe) || !strings.Contains(err.Error(), "安全隔离副本") {
+		t.Fatalf("quarantine error = %v", err)
+	}
+}
+
 func modArchive(t *testing.T, files map[string]string) []byte {
 	t.Helper()
 	var buffer bytes.Buffer

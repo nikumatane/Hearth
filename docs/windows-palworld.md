@@ -325,9 +325,28 @@ Workshop 文件解密密钥，因此 Hearth 不会尝试匿名下载，也不保
 - 安装成功后写入 `Mods/HearthManagedMods.json` 记录 Hearth 所有权，但不修改
   `PalModSettings.ini`，所以新模组保持未启用。
 
-接管现有目录、启用、停用、移除和依赖自动安装仍需补齐配置备份、计划预览、重启验证及原文件
-回退后再开放。上传包无法通过 Steam API 加密证明一定对应所填 ID，管理员仍应在 Steam 页面和
-ZIP 内容之间自行核对；Hearth 会独立校验包格式和服务端兼容声明。
+清单中的外部模组可以先预览再接管。接管只在 `HearthManagedMods.json` 记录 Workshop ID、
+PackageName 和接管时间，不移动、覆盖或删除目录；之后 Hearth 才允许修改其启用状态。
+
+启用和停用必须先停止 Palworld。面板先用清单修订号防止并发覆盖，再创建包含存档、
+`PalWorldSettings.ini`、`PalModSettings.ini` 和管理清单的完整 ZIP 备份。写入器只增量修改
+`bGlobalEnableMod`、默认 `WorkshopRootDir` 和目标 `ActiveModList`，保留注释、未知键、其他模组和
+原换行格式；重复关键键或指向外部位置的 `WorkshopRootDir` 会被拒绝。写入后的清单往返校验失败
+时恢复原配置。任务进入持久化操作记录并展示阶段进度；管理员可以选择完成后保持停止，或由任务
+启动服务器并验证健康状态。REST 已启用时等待 REST 恢复，未启用时确认本任务启动的同一进程身份
+持续稳定。验证失败时只停止 PID 与启动时间均匹配的任务进程，确认停服后恢复原配置；若无法安全
+确认或停止该进程，则不会在运行中再次改写配置，并在任务记录中明确报错。
+
+“安全移除”同样要求停服并先创建完整备份。Hearth 会移除目标 `ActiveModList`，把
+`Mods/Workshop/<Workshop ID>` 原子移动到固定隔离槽 `Mods/.hearth-removed/<Workshop ID>`，再从
+管理清单删除该记录；不会永久删除包文件。启动健康验证失败时目录、管理清单和配置会一起恢复。
+为避免覆盖旧文件和无界占用磁盘，同一 ID 的隔离槽存在时不能重新安装。需要恢复时，先确认
+Palworld 已停止且原 Workshop 目标不存在，人工把隔离目录移回 `Mods/Workshop/<Workshop ID>`，
+随后在面板重新接管并按需启用；确认不再需要时也可由管理员在系统中人工清理隔离目录。
+
+包更新和依赖自动安装尚未开放。上传包无法通过 Steam API
+加密证明一定对应所填 ID，管理员仍应在 Steam 页面和 ZIP 内容之间自行核对；Hearth 会独立校验
+包格式和服务端兼容声明。
 
 ## 安全更新流程
 

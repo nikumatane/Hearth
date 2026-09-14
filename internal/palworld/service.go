@@ -75,6 +75,9 @@ type Service struct {
 	versionBuildID     string
 	versionCheckedAt   time.Time
 	versionAttemptedAt time.Time
+
+	modVerificationTimeout time.Duration
+	modStabilityWindow     time.Duration
 }
 
 type apiStatus struct {
@@ -897,18 +900,23 @@ func (s *Service) forceStop(expected processSample, report taskReporter) error {
 }
 
 func (s *Service) start(report taskReporter, registerLog taskLogReporter) error {
+	_, err := s.startWithProcess(report, registerLog)
+	return err
+}
+
+func (s *Service) startWithProcess(report taskReporter, registerLog taskLogReporter) (processSample, error) {
 	executableName := filepath.Base(s.config.Executable)
 	report("准备启动", 5, "正在准备 Palworld 启动日志")
 	logDirectory := filepath.Join(s.config.InstallDir, "panel-logs")
 	if err := os.MkdirAll(logDirectory, 0o700); err != nil {
-		return err
+		return processSample{}, err
 	}
 	logName := taskLogName("palworld")
 	logPath := filepath.Join(logDirectory, logName)
 	registerLog(logName, "帕鲁启动日志")
 	report("启动进程", 25, "正在启动 "+executableName)
 	if err := s.platform.startDetached(s.config.Executable, s.config.InstallDir, s.config.StartArgs, logPath); err != nil {
-		return fmt.Errorf("start Palworld: %w", err)
+		return processSample{}, fmt.Errorf("start Palworld: %w", err)
 	}
 
 	waitStarted := time.Now()
@@ -916,18 +924,18 @@ func (s *Service) start(report taskReporter, registerLog taskLogReporter) error 
 	for time.Now().Before(deadline) {
 		process, _, err := s.platform.sample(s.config.ProcessName, s.config.InstallDir)
 		if err != nil {
-			return err
+			return processSample{}, err
 		}
 		if process.Running {
 			s.invalidateAPIStatus()
 			report("确认进程状态", 100, fmt.Sprintf("已检测到 Palworld 进程 PID %d", process.PID))
-			return nil
+			return process, nil
 		}
 		waitProgress := int(time.Since(waitStarted) * 40 / (90 * time.Second))
 		report("等待进程出现", min(95, 55+waitProgress), executableName+" 已启动，正在等待游戏进程出现")
 		time.Sleep(time.Second)
 	}
-	return errors.New("Palworld process did not appear within 90 seconds")
+	return processSample{}, errors.New("Palworld process did not appear within 90 seconds")
 }
 
 func (s *Service) update(
@@ -1217,8 +1225,15 @@ func latestLogLine(path string) string {
 }
 
 func (s *Service) waitForREST(report taskReporter) error {
+	return s.waitForRESTWithTimeout(report, 90*time.Second)
+}
+
+func (s *Service) waitForRESTWithTimeout(report taskReporter, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = 90 * time.Second
+	}
 	waitStarted := time.Now()
-	deadline := waitStarted.Add(90 * time.Second)
+	deadline := waitStarted.Add(timeout)
 	var lastErr error
 	for time.Now().Before(deadline) {
 		report("REST 健康检查", 10, "游戏进程已启动，正在等待 REST API 恢复")
@@ -1230,7 +1245,7 @@ func (s *Service) waitForREST(report taskReporter) error {
 			report("REST 健康检查", 100, "游戏进程与 REST API 均已恢复")
 			return nil
 		}
-		waitProgress := int(time.Since(waitStarted) * 80 / (90 * time.Second))
+		waitProgress := int(time.Since(waitStarted) * 80 / timeout)
 		report("REST 健康检查", min(95, 10+waitProgress), "游戏进程已启动，REST API 尚未恢复")
 		time.Sleep(time.Second)
 	}

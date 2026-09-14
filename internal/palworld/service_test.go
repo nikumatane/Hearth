@@ -646,11 +646,13 @@ func TestSnapshotDoesNotUseINIPlayerLimitWhenWorldOptionExists(t *testing.T) {
 }
 
 type fakePlatform struct {
-	mu         sync.Mutex
-	running    bool
-	pid        uint32
-	startedAt  time.Time
-	terminated []uint32
+	mu          sync.Mutex
+	running     bool
+	pid         uint32
+	startedAt   time.Time
+	terminated  []uint32
+	sampleCount int
+	onSample    func(int, *fakePlatform)
 }
 
 func (p *fakePlatform) sample(processName, _ string) (processSample, hostSample, error) {
@@ -658,6 +660,10 @@ func (p *fakePlatform) sample(processName, _ string) (processSample, hostSample,
 	defer p.mu.Unlock()
 	if processName == "steamcmd.exe" {
 		return processSample{}, hostSample{}, nil
+	}
+	p.sampleCount++
+	if p.onSample != nil {
+		p.onSample(p.sampleCount, p)
 	}
 	return processSample{Running: p.running, PID: p.pid, StartedAt: p.startedAt}, hostSample{}, nil
 }

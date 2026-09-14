@@ -46,3 +46,38 @@ func TestBuildPlanRejectsUnmanagedGame(t *testing.T) {
 		t.Fatalf("BuildPlan() error = %v", err)
 	}
 }
+
+func TestBuildPlanAdoptsWithoutStopOrBackup(t *testing.T) {
+	inventory := Inventory{
+		GameID: "palworld", Revision: "revision-1", Managed: true,
+		Mods: []Descriptor{{
+			ID: "ExistingMod", GameID: "palworld", Name: "Existing Mod",
+			Source: SourceOfficialPackage, SourceReference: "Mods/Workshop/123",
+			Ownership: OwnershipExternal, Compatibility: CompatibilitySupported,
+		}},
+	}
+	plan, err := BuildPlan(inventory, []ChangeRequest{{Action: ActionAdopt, Mod: inventory.Mods[0]}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Changes) != 1 || plan.Changes[0].RequiresStopped || plan.Changes[0].RequiresBackup {
+		t.Fatalf("adopt plan = %#v", plan)
+	}
+}
+
+func TestBuildPlanRequiresAdoptionAndCompatibilityBeforeEnable(t *testing.T) {
+	base := Descriptor{
+		ID: "ExistingMod", GameID: "palworld", Name: "Existing Mod",
+		Source: SourceOfficialPackage, SourceReference: "Mods/Workshop/123",
+		Ownership: OwnershipExternal, Compatibility: CompatibilitySupported,
+	}
+	inventory := Inventory{GameID: "palworld", Revision: "revision-1", Managed: true, Mods: []Descriptor{base}}
+	if _, err := BuildPlan(inventory, []ChangeRequest{{Action: ActionEnable, Mod: base}}, time.Now()); err == nil || !strings.Contains(err.Error(), "adopted") {
+		t.Fatalf("external enable error = %v", err)
+	}
+	inventory.Mods[0].Ownership = OwnershipHearth
+	inventory.Mods[0].Compatibility = CompatibilityUnknown
+	if _, err := BuildPlan(inventory, []ChangeRequest{{Action: ActionEnable, Mod: inventory.Mods[0]}}, time.Now()); err == nil || !strings.Contains(err.Error(), "compatibility") {
+		t.Fatalf("unknown compatibility enable error = %v", err)
+	}
+}

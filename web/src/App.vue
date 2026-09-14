@@ -59,6 +59,9 @@ import {
   type Management,
   type ManagedGame,
   type MemberCredential,
+  type ModAction,
+  type ModChangePlan,
+  type ModDescriptor,
   type ModInventory,
   type OperationAuditEntry,
   type Overview,
@@ -178,6 +181,9 @@ const workshopConfirmed = ref(false);
 const workshopPackage = ref<File | null>(null);
 const workshopInstallBusy = ref(false);
 const workshopPackageInputKey = ref(0);
+const modChange = ref<{ mod: ModDescriptor; action: ModAction; plan: ModChangePlan } | null>(null);
+const modChangeBusy = ref(false);
+const modStartAndVerify = ref(true);
 const dstActiveDirty = computed(() => {
   if (dstSettingsMode.value === "advanced") return dstConfigDirty.value;
   if (dstSettingsMode.value === "world") return dstWorldDirty.value;
@@ -728,6 +734,77 @@ async function installWorkshopMod() {
     showToast("error", error instanceof Error ? error.message : "模组安装失败");
   } finally {
     workshopInstallBusy.value = false;
+  }
+}
+
+function modActionLabel(action: ModAction) {
+  return { adopt: "接管", enable: "启用", disable: "停用", remove: "安全隔离移除" }[action];
+}
+
+async function previewModChange(mod: ModDescriptor, action: ModAction) {
+  if (!modInventory.value || modChangeBusy.value) return;
+  if (action !== "adopt" && palworldGame.value?.state !== "stopped") {
+    showToast("error", "变更模组前请先停止 Palworld 服务器");
+    return;
+  }
+  modChangeBusy.value = true;
+  modStartAndVerify.value = action !== "adopt";
+  try {
+    const plan = await api.planModChange("palworld", action, mod.id, modInventory.value.revision);
+    modChange.value = { mod, action, plan };
+  } catch (error) {
+    if (isUnauthorized(error)) {
+      handleSessionExpired();
+      return;
+    }
+    showToast("error", error instanceof Error ? error.message : "模组变更预览失败");
+  } finally {
+    modChangeBusy.value = false;
+  }
+}
+
+async function applyModChange() {
+  if (!modChange.value || modChangeBusy.value) return;
+  const pending = modChange.value;
+  modChangeBusy.value = true;
+  try {
+    const result = await api.applyModChange(
+      "palworld",
+      pending.action,
+      pending.mod.id,
+      pending.plan.inventoryRevision,
+      pending.action !== "adopt" && modStartAndVerify.value
+    );
+    modChange.value = null;
+    showToast("success", `${pending.mod.name} ${modActionLabel(pending.action)}任务已进入执行队列`);
+    schedulePolling(500);
+    void watchModChange(result.activityId, pending.mod.name, pending.action);
+  } catch (error) {
+    if (isUnauthorized(error)) {
+      handleSessionExpired();
+      return;
+    }
+    showToast("error", error instanceof Error ? error.message : "模组变更失败");
+    await loadModInventory();
+  } finally {
+    modChangeBusy.value = false;
+  }
+}
+
+async function watchModChange(activityId: string, modName: string, action: ModAction) {
+  const deadline = Date.now() + 5 * 60_000;
+  while (loggedIn.value && Date.now() < deadline) {
+    await new Promise((resolve) => window.setTimeout(resolve, 1000));
+    await refresh(true);
+    const activity = overview.value?.activities.find((item) => item.id === activityId);
+    if (!activity || activity.status === "running") continue;
+    await loadModInventory();
+    if (activity.status === "success") {
+      showToast("success", `${modName} 已${modActionLabel(action)}`);
+    } else {
+      showToast("error", activity.detail || `${modName} ${modActionLabel(action)}失败`);
+    }
+    return;
   }
 }
 
@@ -1844,6 +1921,7 @@ function operationActionLabel(entry: OperationAuditEntry) {
     case "game_adopted": return "接管游戏服务器";
     case "game_install_started": return "启动游戏安装";
     case "palworld_mod_installed": return "安装 Palworld 模组";
+    case "palworld_mod_change_started": return "提交 Palworld 模组任务";
     case "dst_token_updated": return "更新 DST Cluster Token";
     case "system_settings_updated": return "保存后台设置";
     case "panel_update_checked": return "检查面板更新";
@@ -1884,6 +1962,7 @@ function operationDetailLabel(entry: OperationAuditEntry) {
   if (entry.event === "game_adopted") return "已保存经确认的现有安装路径";
   if (entry.event === "game_install_started") return "安装任务已进入队列，完成后不会自动启动";
   if (entry.event === "palworld_mod_installed") return entry.detail || "模组包已校验并安装，启用状态未修改";
+  if (entry.event === "palworld_mod_change_started") return entry.detail || "Palworld 模组任务已进入执行队列";
   if (entry.event === "dst_token_updated") return "Token 已写入 DST cluster_token.txt；审计不保存 Token 内容";
   if (entry.event === "system_settings_updated") return "配置已保存；页面会提示是否需要重启 Hearth";
   if (entry.event === "panel_update_checked") return "已查询固定官方仓库的 Release 元数据";
@@ -2770,6 +2849,40 @@ function gameAccent(id: string) {
                 <ul v-if="mod.warnings.length" class="mod-card-warnings">
                   <li v-for="warning in mod.warnings" :key="warning"><AlertTriangle :size="13" />{{ warning }}</li>
                 </ul>
+                <footer class="mod-card-actions">
+                  <button
+                    v-if="mod.ownership === 'external'"
+                    class="button secondary small"
+                    :disabled="modChangeBusy"
+                    @click="previewModChange(mod, 'adopt')"
+                  >
+                    <ShieldCheck :size="14" />接管现有目录
+                  </button>
+                  <button
+                    v-else
+                    :class="['button', mod.enabled ? 'secondary' : 'primary', 'small']"
+                    :disabled="modChangeBusy || palworldGame?.state !== 'stopped'"
+                    :title="palworldGame?.state !== 'stopped' ? '请先停止 Palworld 服务器' : undefined"
+                    @click="previewModChange(mod, mod.enabled ? 'disable' : 'enable')"
+                  >
+                    <LoaderCircle v-if="modChangeBusy" class="spin" :size="14" />
+                    <Square v-else-if="mod.enabled" :size="13" />
+                    <Play v-else :size="14" />
+                    {{ mod.enabled ? "停用模组" : "启用模组" }}
+                  </button>
+                  <button
+                    v-if="mod.ownership === 'hearth'"
+                    class="button danger-ghost small"
+                    :disabled="modChangeBusy || palworldGame?.state !== 'stopped'"
+                    :title="palworldGame?.state !== 'stopped' ? '请先停止 Palworld 服务器' : '移动到 Hearth 隔离区，不永久删除'"
+                    @click="previewModChange(mod, 'remove')"
+                  >
+                    <Trash2 :size="14" />安全移除
+                  </button>
+                  <small v-if="mod.ownership === 'external'">接管只记录所有权，不移动文件</small>
+                  <small v-else-if="palworldGame?.state !== 'stopped'">停止服务器后才能修改启用状态</small>
+                  <small v-else>变更前创建完整备份；可选择启动验证</small>
+                </footer>
               </article>
             </section>
           </template>
@@ -4052,6 +4165,64 @@ function gameAccent(id: string) {
         <Check v-if="toast.type === 'success'" :size="18" />
         <AlertTriangle v-else :size="18" />
         {{ toast.message }}
+      </div>
+    </Transition>
+
+    <Transition name="modal">
+      <div v-if="modChange" class="modal-backdrop" @click.self="!modChangeBusy && (modChange = null)">
+        <section class="confirm-modal mod-change-modal">
+          <button class="icon-button modal-close" :disabled="modChangeBusy" @click="modChange = null"><X :size="18" /></button>
+          <div :class="['confirm-icon', modChange.action]">
+            <ShieldCheck v-if="modChange.action === 'adopt'" :size="24" />
+            <Trash2 v-else-if="modChange.action === 'remove'" :size="22" />
+            <Square v-else-if="modChange.action === 'disable'" :size="22" />
+            <Play v-else :size="24" />
+          </div>
+          <span class="eyebrow">REVIEW MOD CHANGE</span>
+          <h2>确认{{ modActionLabel(modChange.action) }} {{ modChange.mod.name }}？</h2>
+          <p v-if="modChange.action === 'adopt'">
+            Hearth 只会在管理清单中记录这个现有 Workshop 目录，不会移动、覆盖或删除其中的文件。
+          </p>
+          <p v-else-if="modChange.action === 'remove'">
+            面板会先创建完整备份并移除启用项，再把 Workshop 目录原子移动到
+            <code>Mods/.hearth-removed/&lt;Workshop ID&gt;</code>。文件不会永久删除；同一 ID 的隔离副本
+            人工恢复或清理前不能重新安装。
+          </p>
+          <p v-else>
+            面板会先备份存档、服务器配置和模组配置，再增量修改 <code>PalModSettings.ini</code>；
+            注释、未知键和其他模组条目会保留。你可以选择保持停止，或启动服务器完成运行健康检查。
+          </p>
+          <label v-if="modChange.action !== 'adopt'" class="mod-verification-choice">
+            <input v-model="modStartAndVerify" type="checkbox" :disabled="modChangeBusy" />
+            <span>
+              <strong>应用后启动并验证</strong>
+              <small>失败时只停止本任务启动的进程，恢复原模组状态并保持停止；关闭则只做文件往返校验。</small>
+            </span>
+          </label>
+          <div v-if="modChange.plan.changes[0]?.requiresStopped" class="modal-warning">
+            <Square :size="16" />已确认 Palworld 当前停止
+          </div>
+          <div v-if="modChange.plan.changes[0]?.requiresBackup" class="modal-warning">
+            <DatabaseBackup :size="16" />执行前必须成功创建完整 ZIP 备份
+          </div>
+          <div
+            v-for="warning in modChange.plan.changes[0]?.warnings ?? []"
+            :key="warning"
+            class="modal-warning"
+          >
+            <AlertTriangle :size="16" />{{ warning }}
+          </div>
+          <div v-if="modChange.action !== 'adopt' && modStartAndVerify" class="modal-warning">
+            <Play :size="16" />验证成功后 Palworld 将保持运行
+          </div>
+          <div class="modal-actions">
+            <button class="button secondary" :disabled="modChangeBusy" @click="modChange = null">取消</button>
+            <button class="button primary" :disabled="modChangeBusy" @click="applyModChange">
+              <LoaderCircle v-if="modChangeBusy" class="spin" :size="16" />
+              {{ modChangeBusy ? "正在应用…" : `确认${modActionLabel(modChange.action)}` }}
+            </button>
+          </div>
+        </section>
       </div>
     </Transition>
 

@@ -54,6 +54,15 @@ func createBackup(installDir, settingsFile, backupDir string) (string, error) {
 		_ = archive.Close()
 		return "", err
 	}
+	for source, destination := range map[string]string{
+		filepath.Join(installDir, "Mods", "PalModSettings.ini"):     "Mods/PalModSettings.ini",
+		filepath.Join(installDir, "Mods", "HearthManagedMods.json"): "Mods/HearthManagedMods.json",
+	} {
+		if err := addOptionalModFileToArchive(archive, source, destination); err != nil {
+			_ = archive.Close()
+			return "", err
+		}
+	}
 	if err := archive.Close(); err != nil {
 		return "", err
 	}
@@ -68,6 +77,24 @@ func createBackup(installDir, settingsFile, backupDir string) (string, error) {
 	}
 	ok = true
 	return finalPath, nil
+}
+
+func addOptionalModFileToArchive(archive *zip.Writer, path, name string) error {
+	data, err := readBoundedModFile(path, maxPalworldModSettingsSize)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read optional mod configuration %s: %w", filepath.Base(path), err)
+	}
+	header := &zip.FileHeader{Name: filepath.ToSlash(name), Method: zip.Deflate}
+	header.SetMode(0o600)
+	writer, err := archive.CreateHeader(header)
+	if err != nil {
+		return err
+	}
+	_, err = writer.Write(data)
+	return err
 }
 
 func pruneBackups(

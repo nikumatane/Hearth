@@ -74,6 +74,11 @@ func (s *Service) InstallWorkshopPackage(ctx context.Context, request modmodel.P
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return modmodel.Inventory{}, err
 	}
+	if _, err := os.Lstat(palworldRemovedModPath(s.config.InstallDir, workshopID)); err == nil {
+		return modmodel.Inventory{}, fmt.Errorf("%w: Workshop ID %s 存在安全隔离副本；请先人工恢复或清理", panel.ErrUnsafe, workshopID)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return modmodel.Inventory{}, err
+	}
 
 	stagingParent := filepath.Join(s.config.InstallDir, "Mods", ".hearth-staging")
 	if err := os.MkdirAll(stagingParent, 0o700); err != nil {

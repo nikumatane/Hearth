@@ -26,7 +26,9 @@ place or install a new Palworld or DST Dedicated Server after explicit administr
 does not require Docker and never adopts, starts, or moves saves automatically. The production
 adapters support Windows Palworld plus adoption, Master/Caves lifecycle, configuration, version checks,
 stopped-save backups, and safe updates for DST. A new DST installation atomically creates a fresh cluster
-and remains stopped; mod management and in-panel restore remain outside the current scope.
+and remains stopped; DST mod management and in-panel restore remain outside the current scope. Official Palworld
+mods support a bounded inventory, anonymous detail confirmation, stopped-server ZIP installation, explicit adoption,
+enable/disable with a complete pre-change backup, and recoverable quarantine removal.
 
 Hearth is intended for setups where:
 
@@ -41,6 +43,7 @@ Hearth is intended for setups where:
 | --- | --- |
 | Game lifecycle | Start, safe stop, restart, SteamCMD update, ZIP backup, and staged progress |
 | Palworld configuration | Read and incrementally save `WorldOption.sav` / `PalWorldSettings.ini` as separate sources, with duplicate-source conflict indicators |
+| Official Palworld mods | Workshop inventory and detail confirmation, stopped-server install, explicit adoption, backup-before-enable/disable, optional startup verification, and recoverable quarantine removal; dependencies are not downloaded automatically |
 | Monitoring | CPU, memory, disk, process, version, low-frequency Palworld public-branch checks, save ID, online counts and display names, and uptime |
 | Access control | One administrator password, up to 20 username-free member passwords, permission presets, adaptive throttling, and IP allow/deny rules |
 | Audit | Administrator-only recent activity, task logs, login/attack, security-operation, and parameter audit; passwords are never logged |

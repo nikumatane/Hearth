@@ -30,7 +30,21 @@ Future releases are tracked in the [roadmap](ROADMAP.en.md).
   and packages that do not explicitly declare `IsServer=true`. Stage on the same volume and commit with one rename,
   removing the newly created target on failure.
 - Record a successful package as Hearth-managed but leave it disabled, without changing `PalModSettings.ini` or
-  starting Palworld. Existing-directory adoption, enable, disable, removal, and dependency installation remain hidden.
+  starting Palworld. Administrators can also preview and adopt an existing valid package in the default Workshop
+  tree. Adoption records ownership only and never moves, overwrites, or deletes external files.
+- Preview and enable or disable a Hearth-managed, server-compatible mod while Palworld is stopped. Execution checks
+  the inventory revision and first creates a complete ZIP containing saves, server settings, `PalModSettings.ini`,
+  and the ownership manifest. The preserving writer retains comments, unknown keys, other mods, and newline style,
+  rejects duplicate control keys and an external `WorkshopRootDir`, and restores the original file when round-trip
+  verification fails. The operation runs asynchronously with persistent stage progress. Administrators can keep the
+  server stopped or start Palworld and verify REST health; without REST, Hearth verifies that the exact task-started
+  process remains stable. A failed health check stops only that matching process and restores the original settings
+  after shutdown is confirmed.
+- Safe removal never permanently deletes package files. After shutdown and backup, Hearth removes the target
+  `ActiveModList` entry, atomically moves the Workshop directory to `Mods/.hearth-removed/<Workshop ID>`, and updates
+  the ownership manifest. A failed startup check restores the directory, manifest, and settings. Reinstallation is
+  blocked until the fixed quarantine slot for that ID is manually restored or cleared. Package update and automatic
+  dependency installation remain unavailable.
 
 ## 1.4.0 - 2026-08-18
 

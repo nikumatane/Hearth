@@ -360,10 +360,35 @@ The upload and installation boundary is deliberately narrow:
 - A successful package is recorded in `Mods/HearthManagedMods.json` but `PalModSettings.ini` is unchanged, leaving
   the new mod disabled.
 
-Existing-directory adoption, enable/disable, removal, and dependency installation remain hidden until configuration
-backup, plan preview, restart verification, and original-file rollback are complete. Steam's metadata API cannot
-cryptographically prove that an uploaded ZIP belongs to the entered ID, so the administrator must still compare the
-Steam page and package; Hearth independently validates format and the explicit server-compatibility declaration.
+An external package in the inventory can be previewed and adopted. Adoption only records its Workshop ID,
+PackageName, and adoption time in `HearthManagedMods.json`; no directory is moved, overwritten, or deleted. Hearth
+allows enabled-state changes only after this explicit ownership step.
+
+Enable and disable require Palworld to be stopped. The panel first uses the inventory revision to prevent a stale
+write, then creates a complete ZIP containing saves, `PalWorldSettings.ini`, `PalModSettings.ini`, and the ownership
+manifest. Its preserving writer changes only `bGlobalEnableMod`, the default `WorkshopRootDir`, and the target
+`ActiveModList`, retaining comments, unknown keys, other mods, and newline style. Duplicate control keys or a
+`WorkshopRootDir` that points elsewhere are rejected. A failed post-write inventory round trip restores the original
+configuration. The task is persisted in operation history with stage progress. Administrators can leave the server
+stopped or let the task start it and verify health. With REST enabled, Hearth waits for REST recovery; otherwise it
+requires the exact task-started process identity to remain stable. On failure it stops only a process whose PID and
+start time still match, then restores the original settings after shutdown is confirmed. If that process cannot be
+safely identified or stopped, Hearth refuses to rewrite configuration while it may still be running and records the
+error in the task.
+
+Safe removal also requires shutdown and a complete backup. Hearth removes the target `ActiveModList` entry,
+atomically moves `Mods/Workshop/<Workshop ID>` into the fixed quarantine slot
+`Mods/.hearth-removed/<Workshop ID>`, then removes its ownership record; package files are never permanently deleted.
+A failed startup-health check restores the directory, ownership manifest, and settings together. To prevent
+overwriting old files or unbounded disk growth, a package cannot be reinstalled while the same ID's quarantine slot
+exists. For manual recovery, stop Palworld, confirm the original Workshop target is absent, move the quarantined
+directory back to `Mods/Workshop/<Workshop ID>`, then adopt and enable it again in the panel. Administrators may
+manually delete the quarantine only after confirming it is no longer needed.
+
+Package update and automatic dependency installation remain unavailable. Steam's
+metadata API cannot cryptographically prove that an uploaded ZIP belongs to the entered ID, so the administrator must
+still compare the Steam page and package; Hearth independently validates format and the explicit server-compatibility
+declaration.
 
 ## Safe update flow
 

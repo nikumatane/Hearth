@@ -95,6 +95,8 @@ func NewWithUpdates(cfg config.Config, service panel.Service, updates panel.Pane
 	mux.HandleFunc("GET /api/v1/games/{id}/mods", s.admin(s.modInventory))
 	mux.HandleFunc("POST /api/v1/games/{id}/mods/workshop/lookup", s.admin(s.lookupWorkshopMod))
 	mux.HandleFunc("POST /api/v1/games/{id}/mods/workshop/install", s.admin(s.installWorkshopMod))
+	mux.HandleFunc("POST /api/v1/games/{id}/mods/plan", s.admin(s.planModChange))
+	mux.HandleFunc("POST /api/v1/games/{id}/mods/apply", s.admin(s.applyModChange))
 	mux.HandleFunc("POST /api/v1/games/{id}/actions", s.auth(s.gameAction))
 	mux.HandleFunc(
 		"GET /api/v1/games/palworld/settings",
@@ -632,6 +634,67 @@ func (s *server) installWorkshopMod(w http.ResponseWriter, r *http.Request) {
 		"Workshop ID "+r.FormValue("workshopId")+" 已校验并安装；未修改启用配置",
 	)
 	writeJSON(w, http.StatusCreated, inventory)
+}
+
+func (s *server) planModChange(w http.ResponseWriter, r *http.Request) {
+	provider, err := s.modManagementService()
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	var request mods.MutationRequest
+	if err := decodeJSONLimit(r, &request, 8<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "模组变更预览请求格式不正确")
+		return
+	}
+	plan, err := provider.PlanModChange(r.Context(), r.PathValue("id"), request)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, plan)
+}
+
+func (s *server) applyModChange(w http.ResponseWriter, r *http.Request) {
+	provider, err := s.modManagementService()
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	var request mods.MutationRequest
+	if err := decodeJSONLimit(r, &request, 8<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "模组变更请求格式不正确")
+		return
+	}
+	if !request.Confirm {
+		writeError(w, http.StatusBadRequest, "模组变更需要管理员明确确认")
+		return
+	}
+	result, err := provider.ApplyModChange(r.Context(), r.PathValue("id"), request)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	detail := "已提交 Palworld 模组变更任务"
+	switch request.Action {
+	case mods.ActionAdopt:
+		detail = "已提交现有 Workshop 模组接管任务；不会移动或删除文件"
+	case mods.ActionEnable:
+		detail = "已提交官方模组启用任务"
+	case mods.ActionDisable:
+		detail = "已提交官方模组停用任务"
+	case mods.ActionRemove:
+		detail = "已提交官方模组安全隔离移除任务"
+	}
+	if request.StartAndVerify {
+		detail += "；应用后启动并验证"
+	} else if request.Action != mods.ActionAdopt {
+		detail += "；应用后保持停止"
+	}
+	s.recordManagementOperationDetail(
+		r, operationEventPalworldModChange, operationTargetGame, r.PathValue("id"), request.ModID+" · "+detail,
+	)
+	writeJSON(w, http.StatusAccepted, result)
 }
 
 func (s *server) gameAction(w http.ResponseWriter, r *http.Request) {

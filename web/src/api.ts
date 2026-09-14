@@ -70,6 +70,28 @@ export type WorkshopItem = {
   workshopUrl: string;
 };
 
+export type ModAction = "adopt" | "enable" | "disable" | "remove";
+
+export type ModChangePlan = {
+  gameId: string;
+  inventoryRevision: string;
+  changes: Array<{
+    action: ModAction;
+    modId: string;
+    fromVersion?: string;
+    toVersion?: string;
+    requiresStopped: boolean;
+    requiresBackup: boolean;
+    warnings: string[];
+  }>;
+  createdAt: string;
+};
+
+export type ModMutationResult = {
+  plan: ModChangePlan;
+  activityId: string;
+};
+
 export type Activity = {
   id: string;
   gameId?: string;
@@ -188,7 +210,8 @@ export type LoginAuditEntry = {
 export type OperationAuditEntry = {
   id: string;
   event: "member_created" | "member_updated" | "member_deleted" | "ip_rule_added" | "ip_rule_removed" |
-    "game_adopted" | "game_install_started" | "palworld_mod_installed" | "dst_token_updated" | "system_settings_updated" |
+    "game_adopted" | "game_install_started" | "palworld_mod_installed" | "palworld_mod_change_started" |
+    "dst_token_updated" | "system_settings_updated" |
     "panel_update_checked" | "panel_update_started" | "panel_update_succeeded" |
     "panel_update_rolled_back" | "panel_update_failed";
   actorCredentialId: string;
@@ -429,6 +452,22 @@ export const api = {
       body: form
     });
   },
+  planModChange: (id: string, action: ModAction, modId: string, inventoryRevision: string) =>
+    request<ModChangePlan>(`/api/v1/games/${encodeURIComponent(id)}/mods/plan`, {
+      method: "POST",
+      body: JSON.stringify({ action, modId, inventoryRevision })
+    }),
+  applyModChange: (
+    id: string,
+    action: ModAction,
+    modId: string,
+    inventoryRevision: string,
+    startAndVerify = false
+  ) =>
+    request<ModMutationResult>(`/api/v1/games/${encodeURIComponent(id)}/mods/apply`, {
+      method: "POST",
+      body: JSON.stringify({ action, modId, inventoryRevision, startAndVerify, confirm: true })
+    }),
   action: (id: string, action: string, allowUnsafe = false) =>
     request<Activity>(`/api/v1/games/${id}/actions`, {
       method: "POST",

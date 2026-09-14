@@ -3680,6 +3680,77 @@ textarea:focus-visible {
   margin-top: 2px;
 }
 
+.mod-card-actions {
+  margin-top: 18px;
+  padding-top: 15px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.mod-card-actions small {
+  margin-left: auto;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.confirm-icon.adopt {
+  color: #6bdab5;
+  background: rgba(72,211,154,.09);
+}
+
+.confirm-icon.disable {
+  color: #f0b26e;
+  background: rgba(241,183,99,.09);
+}
+
+.confirm-icon.remove {
+  color: #ef8e91;
+  background: rgba(239,111,115,.09);
+}
+
+.mod-change-modal code {
+  color: #aebcf0;
+  font: 500 11px/1.5 "DM Mono", ui-monospace, monospace;
+}
+
+.mod-verification-choice {
+  margin-top: 18px;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border: 1px solid rgba(120,152,255,.18);
+  border-radius: 9px;
+  background: rgba(120,152,255,.055);
+  cursor: pointer;
+}
+
+.mod-verification-choice input {
+  margin-top: 3px;
+  accent-color: #829bff;
+}
+
+.mod-verification-choice span {
+  display: grid;
+  gap: 4px;
+}
+
+.mod-verification-choice strong {
+  color: #c6d0f2;
+  font-size: 12px;
+}
+
+.mod-verification-choice small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 @media (max-width: 1080px) {
   .metric-grid {
     grid-template-columns: repeat(2, 1fr);

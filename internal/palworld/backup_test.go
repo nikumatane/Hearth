@@ -1,11 +1,36 @@
 package palworld
 
 import (
+	"archive/zip"
+	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
+
+func TestOptionalModBackupRejectsSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows production path does not expose filesystem symlinks to this test user")
+	}
+	directory := t.TempDir()
+	target := filepath.Join(directory, "outside.ini")
+	link := filepath.Join(directory, "PalModSettings.ini")
+	if err := os.WriteFile(target, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	archive := zip.NewWriter(&output)
+	err := addOptionalModFileToArchive(archive, link, "Mods/PalModSettings.ini")
+	_ = archive.Close()
+	if err == nil {
+		t.Fatal("symlinked mod configuration was included in backup")
+	}
+}
 
 func TestPruneBackupsAppliesAgeAndCapacityAndPreservesForeignFiles(t *testing.T) {
 	directory := t.TempDir()

@@ -36,6 +36,8 @@ type modInventoryTestService struct {
 	lookupReference string
 	installRequest  mods.PackageInstallRequest
 	packageContents string
+	planRequest     mods.MutationRequest
+	applyRequest    mods.MutationRequest
 }
 
 func (s *modInventoryTestService) ModInventory(gameID string) (mods.Inventory, error) {
@@ -79,6 +81,41 @@ func (s *modInventoryTestService) InstallWorkshopPackage(
 	}
 	s.installRequest, s.packageContents = request, string(data)
 	return s.ModInventory(gameID)
+}
+
+func (s *modInventoryTestService) PlanModChange(
+	_ context.Context,
+	gameID string,
+	request mods.MutationRequest,
+) (mods.Plan, error) {
+	if gameID != "palworld" {
+		return mods.Plan{}, panel.ErrNotFound
+	}
+	s.planRequest = request
+	return mods.Plan{
+		GameID: gameID, InventoryRevision: request.InventoryRevision,
+		Changes: []mods.Change{{
+			Action: request.Action, ModID: request.ModID, RequiresStopped: request.Action != mods.ActionAdopt,
+			RequiresBackup: request.Action != mods.ActionAdopt, Warnings: []string{},
+		}},
+		CreatedAt: time.Date(2026, 8, 21, 12, 0, 0, 0, time.UTC),
+	}, nil
+}
+
+func (s *modInventoryTestService) ApplyModChange(
+	_ context.Context,
+	gameID string,
+	request mods.MutationRequest,
+) (mods.MutationResult, error) {
+	if gameID != "palworld" {
+		return mods.MutationResult{}, panel.ErrNotFound
+	}
+	s.applyRequest = request
+	plan, err := s.PlanModChange(context.Background(), gameID, request)
+	if err != nil {
+		return mods.MutationResult{}, err
+	}
+	return mods.MutationResult{Plan: plan, ActivityID: "pal-mod-test"}, nil
 }
 
 func (s *dstWorldSettingsTestService) DSTWorldSettings() (panel.DSTWorldSettings, error) {
@@ -368,6 +405,42 @@ func TestPalworldWorkshopLookupAndInstallAreAdminOnlyConfirmedAndAudited(t *test
 	if audit.Code != http.StatusOK || !strings.Contains(audit.Body.String(), operationEventPalworldModInstalled) ||
 		!strings.Contains(audit.Body.String(), "3625223587") {
 		t.Fatalf("mod install audit = %d %s", audit.Code, audit.Body.String())
+	}
+
+	plan := requestForTest(
+		t, handler, http.MethodPost, "/api/v1/games/palworld/mods/plan",
+		`{"action":"adopt","modId":"ServerTools","inventoryRevision":"mods-revision"}`, cookie,
+	)
+	if plan.Code != http.StatusOK || service.planRequest.Action != mods.ActionAdopt ||
+		!strings.Contains(plan.Body.String(), `"requiresStopped":false`) {
+		t.Fatalf("mod plan = %d %s request=%#v", plan.Code, plan.Body.String(), service.planRequest)
+	}
+	unconfirmed := requestForTest(
+		t, handler, http.MethodPost, "/api/v1/games/palworld/mods/apply",
+		`{"action":"adopt","modId":"ServerTools","inventoryRevision":"mods-revision"}`, cookie,
+	)
+	if unconfirmed.Code != http.StatusBadRequest || service.applyRequest.ModID != "" {
+		t.Fatalf("unconfirmed apply = %d %s request=%#v", unconfirmed.Code, unconfirmed.Body.String(), service.applyRequest)
+	}
+	apply := requestForTest(
+		t, handler, http.MethodPost, "/api/v1/games/palworld/mods/apply",
+		`{"action":"adopt","modId":"ServerTools","inventoryRevision":"mods-revision","confirm":true}`, cookie,
+	)
+	if apply.Code != http.StatusAccepted || !service.applyRequest.Confirm ||
+		!strings.Contains(apply.Body.String(), `"activityId":"pal-mod-test"`) {
+		t.Fatalf("mod apply = %d %s request=%#v", apply.Code, apply.Body.String(), service.applyRequest)
+	}
+	remove := requestForTest(
+		t, handler, http.MethodPost, "/api/v1/games/palworld/mods/apply",
+		`{"action":"remove","modId":"ServerTools","inventoryRevision":"mods-revision","startAndVerify":true,"confirm":true}`, cookie,
+	)
+	if remove.Code != http.StatusAccepted || service.applyRequest.Action != mods.ActionRemove || !service.applyRequest.StartAndVerify {
+		t.Fatalf("mod remove = %d %s request=%#v", remove.Code, remove.Body.String(), service.applyRequest)
+	}
+	audit = requestForTest(t, handler, http.MethodGet, "/api/v1/access/operation-audit", "", cookie)
+	if audit.Code != http.StatusOK || !strings.Contains(audit.Body.String(), operationEventPalworldModChange) ||
+		!strings.Contains(audit.Body.String(), "ServerTools") || !strings.Contains(audit.Body.String(), "安全隔离移除") {
+		t.Fatalf("mod change audit = %d %s", audit.Code, audit.Body.String())
 	}
 }
 

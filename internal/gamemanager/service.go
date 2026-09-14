@@ -327,6 +327,50 @@ func (s *Service) InstallWorkshopPackage(
 	return provider.InstallWorkshopPackage(ctx, request)
 }
 
+func (s *Service) PlanModChange(
+	ctx context.Context,
+	gameID string,
+	request mods.MutationRequest,
+) (mods.Plan, error) {
+	if gameID != palworldID {
+		return mods.Plan{}, panel.ErrNotFound
+	}
+	s.mu.RLock()
+	delegate := s.delegate
+	s.mu.RUnlock()
+	provider, ok := delegate.(interface {
+		PlanModChange(context.Context, mods.MutationRequest) (mods.Plan, error)
+	})
+	if !ok {
+		return mods.Plan{}, panel.ErrNotFound
+	}
+	return provider.PlanModChange(ctx, request)
+}
+
+func (s *Service) ApplyModChange(
+	ctx context.Context,
+	gameID string,
+	request mods.MutationRequest,
+) (mods.MutationResult, error) {
+	if gameID != palworldID {
+		return mods.MutationResult{}, panel.ErrNotFound
+	}
+	s.mu.RLock()
+	delegate := s.delegate
+	s.mu.RUnlock()
+	provider, ok := delegate.(interface {
+		ApplyModChange(context.Context, mods.MutationRequest) (mods.MutationResult, error)
+	})
+	if !ok {
+		return mods.MutationResult{}, panel.ErrNotFound
+	}
+	result, err := provider.ApplyModChange(ctx, request)
+	if err == nil {
+		s.signalHistorySync()
+	}
+	return result, err
+}
+
 func (s *Service) UpdatePalworldSettings(patch panel.PalworldSettingsPatch) (panel.PalworldSettings, error) {
 	s.mu.RLock()
 	delegate := s.delegate

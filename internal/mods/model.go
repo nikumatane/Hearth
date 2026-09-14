@@ -87,11 +87,14 @@ type PackageInstallRequest struct {
 type ManagementService interface {
 	LookupWorkshopItem(context.Context, string, string) (WorkshopItem, error)
 	InstallWorkshopPackage(context.Context, string, PackageInstallRequest) (Inventory, error)
+	PlanModChange(context.Context, string, MutationRequest) (Plan, error)
+	ApplyModChange(context.Context, string, MutationRequest) (MutationResult, error)
 }
 
 type Action string
 
 const (
+	ActionAdopt   Action = "adopt"
 	ActionInstall Action = "install"
 	ActionUpdate  Action = "update"
 	ActionEnable  Action = "enable"
@@ -105,20 +108,36 @@ type ChangeRequest struct {
 }
 
 type Change struct {
-	Action          Action
-	ModID           string
-	FromVersion     string
-	ToVersion       string
-	RequiresStopped bool
-	RequiresBackup  bool
-	Warnings        []string
+	Action          Action   `json:"action"`
+	ModID           string   `json:"modId"`
+	FromVersion     string   `json:"fromVersion,omitempty"`
+	ToVersion       string   `json:"toVersion,omitempty"`
+	RequiresStopped bool     `json:"requiresStopped"`
+	RequiresBackup  bool     `json:"requiresBackup"`
+	Warnings        []string `json:"warnings"`
 }
 
 type Plan struct {
-	GameID            string
-	InventoryRevision string
-	Changes           []Change
-	CreatedAt         time.Time
+	GameID            string    `json:"gameId"`
+	InventoryRevision string    `json:"inventoryRevision"`
+	Changes           []Change  `json:"changes"`
+	CreatedAt         time.Time `json:"createdAt"`
+}
+
+// MutationRequest is used for both preview and execution. ApplyModChange must
+// rebuild the plan from current state and reject a stale InventoryRevision;
+// callers cannot execute a client-edited Plan.
+type MutationRequest struct {
+	Action            Action `json:"action"`
+	ModID             string `json:"modId"`
+	InventoryRevision string `json:"inventoryRevision"`
+	StartAndVerify    bool   `json:"startAndVerify"`
+	Confirm           bool   `json:"confirm"`
+}
+
+type MutationResult struct {
+	Plan       Plan   `json:"plan"`
+	ActivityID string `json:"activityId"`
 }
 
 type ExecutionRecord struct {
@@ -160,9 +179,19 @@ func BuildPlan(inventory Inventory, requests []ChangeRequest, now time.Time) (Pl
 		current, installed := existing[request.Mod.ID]
 		change := Change{
 			Action: request.Action, ModID: request.Mod.ID,
-			RequiresStopped: true, RequiresBackup: true,
+			RequiresStopped: true, RequiresBackup: true, Warnings: []string{},
 		}
 		switch request.Action {
+		case ActionAdopt:
+			if !installed {
+				return Plan{}, fmt.Errorf("mod %q is not installed", request.Mod.ID)
+			}
+			if current.Ownership != OwnershipExternal {
+				return Plan{}, fmt.Errorf("mod %q is already owned by Hearth", request.Mod.ID)
+			}
+			change.RequiresStopped = false
+			change.RequiresBackup = false
+			change.FromVersion, change.ToVersion = current.Version, current.Version
 		case ActionInstall:
 			if installed {
 				return Plan{}, fmt.Errorf("mod %q is already installed", request.Mod.ID)
@@ -191,6 +220,18 @@ func BuildPlan(inventory Inventory, requests []ChangeRequest, now time.Time) (Pl
 		case ActionEnable, ActionDisable:
 			if !installed {
 				return Plan{}, fmt.Errorf("mod %q is not installed", request.Mod.ID)
+			}
+			if current.Ownership != OwnershipHearth {
+				return Plan{}, fmt.Errorf("mod %q must be adopted before changing enabled state", request.Mod.ID)
+			}
+			if request.Action == ActionEnable && current.Compatibility != CompatibilitySupported {
+				return Plan{}, fmt.Errorf("mod %q does not declare dedicated-server compatibility", request.Mod.ID)
+			}
+			if request.Action == ActionEnable && current.Enabled {
+				return Plan{}, fmt.Errorf("mod %q is already enabled", request.Mod.ID)
+			}
+			if request.Action == ActionDisable && !current.Enabled {
+				return Plan{}, fmt.Errorf("mod %q is already disabled", request.Mod.ID)
 			}
 			change.FromVersion, change.ToVersion = current.Version, current.Version
 		case ActionRemove:

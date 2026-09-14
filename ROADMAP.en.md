@@ -85,8 +85,10 @@ Status: complete on Windows.
 
 ## 1.4.1 · Official Palworld mod management
 
-Status: in development (inventory, anonymous ID confirmation, and stopped-server ZIP installation are complete;
-adoption, enable/disable, and removal remain hidden).
+Status: in development (inventory, anonymous ID confirmation, stopped-server ZIP installation,
+existing-directory adoption, stopped-server enable/disable, and optional startup-health verification with safe
+rollback, plus recoverable quarantine removal, are complete; package update and automatic dependency installation
+remain hidden).
 
 - Support only the official Palworld dedicated-server package and Workshop-directory format. Inspect `Info.json`,
   server compatibility, package name, version, and dependencies instead of supporting legacy loose injectors or
