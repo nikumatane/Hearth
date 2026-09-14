@@ -114,6 +114,9 @@ func buildPalworldModPlan(inventory modmodel.Inventory, request modmodel.Mutatio
 		return modmodel.Plan{}, fmt.Errorf("%w: %v", panel.ErrUnsafe, err)
 	}
 	change := &plan.Changes[0]
+	if err := validateModDependencies(inventory, mod, request.Action); err != nil {
+		return modmodel.Plan{}, err
+	}
 	switch request.Action {
 	case modmodel.ActionAdopt:
 		change.Warnings = append(change.Warnings, "只记录 Hearth 所有权；不会移动、覆盖或删除现有模组文件")
@@ -162,6 +165,9 @@ func (s *Service) performModChange(activityID string, request modmodel.MutationR
 	}
 	mod, taskErr = findInventoryMod(current, request.ModID)
 	if taskErr != nil {
+		return
+	}
+	if taskErr = validateModDependencies(current, mod, request.Action); taskErr != nil {
 		return
 	}
 	workshopID, workshopErr := workshopIDFromDescriptor(mod)

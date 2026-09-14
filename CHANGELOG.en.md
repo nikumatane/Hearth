@@ -46,6 +46,10 @@ Future releases are tracked in the [roadmap](ROADMAP.en.md).
   blocked until the fixed quarantine slot for that ID is manually restored or cleared. Package update and automatic
   dependency installation remain unavailable.
 
+- Check declared dependencies before enabling, including transitive dependencies and cycles. Missing, disabled,
+  or not explicitly server-compatible dependencies block activation. Disable and removal are blocked while an
+  enabled mod requires the target. Preview and execution enforce these checks before backups or file changes.
+
 ## 1.4.0 - 2026-08-18
 
 - Add administrator-confirmed one-click DST installation using SteamCMD's standard App `343050` library,

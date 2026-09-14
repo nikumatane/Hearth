@@ -385,6 +385,11 @@ exists. For manual recovery, stop Palworld, confirm the original Workshop target
 directory back to `Mods/Workshop/<Workshop ID>`, then adopt and enable it again in the panel. Administrators may
 manually delete the quarantine only after confirming it is no longer needed.
 
+Before activation, Hearth checks recognizable declared dependencies, including transitive dependencies and cycles.
+Missing, disabled, or not explicitly server-compatible dependencies must be resolved first. Disable or removal is
+blocked while another enabled mod requires the target. These checks use declared PackageNames only; they do not
+validate version constraints or guarantee detection of runtime conflicts.
+
 Package update and automatic dependency installation remain unavailable. Steam's
 metadata API cannot cryptographically prove that an uploaded ZIP belongs to the entered ID, so the administrator must
 still compare the Steam page and package; Hearth independently validates format and the explicit server-compatibility

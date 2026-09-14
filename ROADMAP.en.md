@@ -87,7 +87,7 @@ Status: complete on Windows.
 
 Status: in development (inventory, anonymous ID confirmation, stopped-server ZIP installation,
 existing-directory adoption, stopped-server enable/disable, and optional startup-health verification with safe
-rollback, plus recoverable quarantine removal, are complete; package update and automatic dependency installation
+rollback, recoverable quarantine removal, and declared-dependency protection are complete; package update and automatic dependency installation
 remain hidden).
 
 - Support only the official Palworld dedicated-server package and Workshop-directory format. Inspect `Info.json`,
