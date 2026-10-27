@@ -11,6 +11,14 @@ Unreleased and moves to a version section when a formal package is built.
 
 Future releases are tracked in the [roadmap](ROADMAP.en.md).
 
+### 1.4.1-rc.3 · 2026-10-27 (pre-release)
+
+- Release existing-directory adoption, backup-before-enable/disable, asynchronous task progress, optional startup
+  health verification, and failure rollback.
+- Add recoverable quarantine removal and declared-dependency checks to protect dependencies of enabled mods.
+- ZIP package replacement and automatic dependency installation remain unavailable. See the 1.4.1 development
+  notes below for the complete feature details.
+
 ### 1.4.1 in development
 
 - Add an administrator-only inventory API for Palworld's official mod format. It scans the bounded
