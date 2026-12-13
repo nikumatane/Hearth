@@ -75,10 +75,13 @@ type WorkshopItem struct {
 // package. Package is streamed and must not be retained by the caller after
 // InstallWorkshopPackage returns.
 type PackageInstallRequest struct {
-	WorkshopID string
-	FileName   string
-	Package    io.Reader
-	Confirm    bool
+	Update            bool
+	ModID             string
+	InventoryRevision string
+	WorkshopID        string
+	FileName          string
+	Package           io.Reader
+	Confirm           bool
 }
 
 // ManagementService is the mutation-capable extension of the read-only mod

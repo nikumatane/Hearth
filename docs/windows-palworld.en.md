@@ -390,7 +390,15 @@ Missing, disabled, or not explicitly server-compatible dependencies must be reso
 blocked while another enabled mod requires the target. These checks use declared PackageNames only; they do not
 validate version constraints or guarantee detection of runtime conflicts.
 
-Package update and automatic dependency installation remain unavailable. Steam's
+**Update ZIP (since 1.4.1):** Stop the server and select 更新 ZIP on a managed mod.
+Confirm the Workshop ID and PackageName and upload a complete package with a different, nonempty version.
+Versions are not ordered. Enabled mods must pass dependency checks. The pre-update backup includes the
+old files under `Mods/Workshop/<ID>` and follows normal retention. Replacement does not merge local edits.
+Hearth attempts to restore the original directory if activation or inventory verification fails. The enabled
+state is preserved; start the server manually to verify. To revert manually, stop the server, move the new
+directory aside and extract the corresponding ID directory from that backup to its original location.
+
+Dependencies are not installed automatically. Steam's
 metadata API cannot cryptographically prove that an uploaded ZIP belongs to the entered ID, so the administrator must
 still compare the Steam page and package; Hearth independently validates format and the explicit server-compatibility
 declaration.

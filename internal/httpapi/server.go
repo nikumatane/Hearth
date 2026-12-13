@@ -23,6 +23,7 @@ import (
 	"hearth/internal/config"
 	"hearth/internal/mods"
 	"hearth/internal/panel"
+	"hearth/internal/steamworkshop"
 	panelweb "hearth/web"
 )
 
@@ -95,6 +96,7 @@ func NewWithUpdates(cfg config.Config, service panel.Service, updates panel.Pane
 	mux.HandleFunc("GET /api/v1/games/{id}/mods", s.admin(s.modInventory))
 	mux.HandleFunc("POST /api/v1/games/{id}/mods/workshop/lookup", s.admin(s.lookupWorkshopMod))
 	mux.HandleFunc("POST /api/v1/games/{id}/mods/workshop/install", s.admin(s.installWorkshopMod))
+	mux.HandleFunc("POST /api/v1/games/{id}/mods/workshop/update", s.admin(s.installWorkshopMod))
 	mux.HandleFunc("POST /api/v1/games/{id}/mods/plan", s.admin(s.planModChange))
 	mux.HandleFunc("POST /api/v1/games/{id}/mods/apply", s.admin(s.applyModChange))
 	mux.HandleFunc("POST /api/v1/games/{id}/actions", s.auth(s.gameAction))
@@ -598,6 +600,11 @@ func (s *server) installWorkshopMod(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
+	// A full mod upload plus the pre-update backup can exceed the default
+	// 15s read / 30s write deadlines. Only extend this authenticated endpoint.
+	controller := http.NewResponseController(w)
+	_ = controller.SetReadDeadline(time.Now().Add(10 * time.Minute))
+	_ = controller.SetWriteDeadline(time.Now().Add(20 * time.Minute))
 	r.Body = http.MaxBytesReader(w, r.Body, maxWorkshopUploadRequestBytes)
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
 		var maxBytesError *http.MaxBytesError
@@ -621,18 +628,29 @@ func (s *server) installWorkshopMod(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusRequestEntityTooLarge, "模组 ZIP 必须在 1 B 到 256 MiB 之间")
 		return
 	}
+	workshopID, err := steamworkshop.ParseReference(r.FormValue("workshopId"))
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	update := strings.HasSuffix(r.Pattern, "/update")
 	inventory, err := provider.InstallWorkshopPackage(r.Context(), r.PathValue("id"), mods.PackageInstallRequest{
-		WorkshopID: r.FormValue("workshopId"), FileName: header.Filename,
+		Update: update, ModID: r.FormValue("modId"), InventoryRevision: r.FormValue("inventoryRevision"),
+		WorkshopID: workshopID, FileName: header.Filename,
 		Package: file, Confirm: strings.EqualFold(r.FormValue("confirm"), "true"),
 	})
 	if err != nil {
 		writeServiceError(w, err)
 		return
 	}
-	s.recordManagementOperationDetail(
-		r, operationEventPalworldModInstalled, operationTargetGame, r.PathValue("id"),
-		"Workshop ID "+r.FormValue("workshopId")+" 已校验并安装；未修改启用配置",
-	)
+	if update {
+		s.recordManagementOperationDetail(r, operationEventPalworldModUpdated, operationTargetGame, r.PathValue("id"),
+			"Workshop ID "+workshopID+" 已备份并更新；未修改启用配置")
+		writeJSON(w, http.StatusOK, inventory)
+		return
+	}
+	s.recordManagementOperationDetail(r, operationEventPalworldModInstalled, operationTargetGame, r.PathValue("id"),
+		"Workshop ID "+workshopID+" 已校验并安装；未修改启用配置")
 	writeJSON(w, http.StatusCreated, inventory)
 }
 

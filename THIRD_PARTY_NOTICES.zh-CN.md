@@ -32,7 +32,7 @@ Copyright (c) 2024 Bluefissure
 交易而产生、引起或与之相关的任何索赔、损害或其他责任负责，无论该责任源于合同、侵权
 或其他行为。
 
-## Vue.js 3.5.40
+## Vue.js 3.5.42
 
 Hearth 内嵌网页界面使用 [Vue.js](https://github.com/vuejs/core)。
 

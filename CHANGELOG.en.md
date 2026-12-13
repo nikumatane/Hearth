@@ -11,15 +11,13 @@ Unreleased and moves to a version section when a formal package is built.
 
 Future releases are tracked in the [roadmap](ROADMAP.en.md).
 
-### 1.4.1-rc.3 · 2026-10-27 (pre-release)
+## 1.4.1 - 2026-12-13
 
-- Release existing-directory adoption, backup-before-enable/disable, asynchronous task progress, optional startup
-  health verification, and failure rollback.
-- Add recoverable quarantine removal and declared-dependency checks to protect dependencies of enabled mods.
-- ZIP package replacement and automatic dependency installation remain unavailable. See the 1.4.1 development
-  notes below for the complete feature details.
+- Replace a managed Palworld mod with a different ZIP version while stopped. Back up the old package,
+  attempt rollback on failure and audit successful updates.
+- Extend administrator mod upload timeouts and patch Vue, Vite and source-map-js dependencies.
 
-### 1.4.1 in development
+### Official Palworld mod management
 
 - Add an administrator-only inventory API for Palworld's official mod format. It scans the bounded
   default `Mods/Workshop/*/Info.json` tree and combines `Mods/PalModSettings.ini` to report PackageName,
@@ -51,8 +49,7 @@ Future releases are tracked in the [roadmap](ROADMAP.en.md).
 - Safe removal never permanently deletes package files. After shutdown and backup, Hearth removes the target
   `ActiveModList` entry, atomically moves the Workshop directory to `Mods/.hearth-removed/<Workshop ID>`, and updates
   the ownership manifest. A failed startup check restores the directory, manifest, and settings. Reinstallation is
-  blocked until the fixed quarantine slot for that ID is manually restored or cleared. Package update and automatic
-  dependency installation remain unavailable.
+  blocked until the fixed quarantine slot for that ID is manually restored or cleared. Dependencies are not installed automatically.
 
 - Check declared dependencies before enabling, including transitive dependencies and cycles. Missing, disabled,
   or not explicitly server-compatible dependencies block activation. Disable and removal are blocked while an

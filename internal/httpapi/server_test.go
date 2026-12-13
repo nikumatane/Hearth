@@ -379,7 +379,9 @@ func TestPalworldWorkshopLookupAndInstallAreAdminOnlyConfirmedAndAudited(t *test
 
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	_ = writer.WriteField("workshopId", "3625223587")
+	_ = writer.WriteField("workshopId", "https://steamcommunity.com/sharedfiles/filedetails/?id=3625223587&extra=omit-from-audit")
+	_ = writer.WriteField("modId", "ServerTools")
+	_ = writer.WriteField("inventoryRevision", "rev")
 	_ = writer.WriteField("confirm", "true")
 	file, err := writer.CreateFormFile("package", "ue4ss.zip")
 	if err != nil {
@@ -390,7 +392,7 @@ func TestPalworldWorkshopLookupAndInstallAreAdminOnlyConfirmedAndAudited(t *test
 		t.Fatal(err)
 	}
 	request := httptest.NewRequest(
-		http.MethodPost, "/api/v1/games/palworld/mods/workshop/install", &body,
+		http.MethodPost, "/api/v1/games/palworld/mods/workshop/install", bytes.NewReader(body.Bytes()),
 	)
 	request.Header.Set("Content-Type", writer.FormDataContentType())
 	request.AddCookie(cookie)
@@ -401,9 +403,20 @@ func TestPalworldWorkshopLookupAndInstallAreAdminOnlyConfirmedAndAudited(t *test
 		service.packageContents != "zip-data" {
 		t.Fatalf("install = %d %s request=%#v data=%q", response.Code, response.Body.String(), service.installRequest, service.packageContents)
 	}
+	if service.installRequest.Update {
+		t.Fatal("install must not replace files")
+	}
+	update := httptest.NewRequest(http.MethodPost, "/api/v1/games/palworld/mods/workshop/update", &body)
+	update.Header.Set("Content-Type", writer.FormDataContentType())
+	update.AddCookie(cookie)
+	result := httptest.NewRecorder()
+	handler.ServeHTTP(result, update)
+	if result.Code != http.StatusOK || !service.installRequest.Update || service.installRequest.ModID != "ServerTools" || service.installRequest.InventoryRevision != "rev" {
+		t.Fatalf("update = %d %s", result.Code, result.Body.String())
+	}
 	audit := requestForTest(t, handler, http.MethodGet, "/api/v1/access/operation-audit", "", cookie)
-	if audit.Code != http.StatusOK || !strings.Contains(audit.Body.String(), operationEventPalworldModInstalled) ||
-		!strings.Contains(audit.Body.String(), "3625223587") {
+	if audit.Code != http.StatusOK || !strings.Contains(audit.Body.String(), operationEventPalworldModInstalled) || !strings.Contains(audit.Body.String(), operationEventPalworldModUpdated) ||
+		!strings.Contains(audit.Body.String(), "3625223587") || strings.Contains(audit.Body.String(), "omit-from-audit") {
 		t.Fatalf("mod install audit = %d %s", audit.Code, audit.Body.String())
 	}
 

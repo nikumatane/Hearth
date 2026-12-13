@@ -29,12 +29,10 @@ func (s *Service) LookupWorkshopItem(ctx context.Context, reference string) (mod
 	return s.workshop.Lookup(ctx, palworldWorkshopAppID, reference)
 }
 
-// InstallWorkshopPackage validates and atomically installs a complete official
-// package while leaving PalModSettings.ini unchanged. The mod therefore remains
-// disabled until a later, separately confirmed enable operation.
+// InstallWorkshopPackage stages both operations without changing PalModSettings.ini.
 func (s *Service) InstallWorkshopPackage(ctx context.Context, request modmodel.PackageInstallRequest) (modmodel.Inventory, error) {
 	if !request.Confirm {
-		return modmodel.Inventory{}, fmt.Errorf("%w: 安装模组需要管理员明确确认", panel.ErrInvalid)
+		return modmodel.Inventory{}, fmt.Errorf("%w: 安装或更新模组需要管理员明确确认", panel.ErrInvalid)
 	}
 	workshopID, err := steamworkshop.ParseReference(request.WorkshopID)
 	if err != nil {
@@ -50,6 +48,9 @@ func (s *Service) InstallWorkshopPackage(ctx context.Context, request modmodel.P
 	}
 	s.busy = true
 	s.currentAction = "mod_install"
+	if request.Update {
+		s.currentAction = "mod_update"
+	}
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
@@ -62,15 +63,19 @@ func (s *Service) InstallWorkshopPackage(ctx context.Context, request modmodel.P
 		return modmodel.Inventory{}, err
 	}
 	if process.Running {
-		return modmodel.Inventory{}, fmt.Errorf("%w: 安装模组前请先停止 Palworld 服务器", panel.ErrUnsafe)
+		return modmodel.Inventory{}, fmt.Errorf("%w: 安装或更新模组前请先停止 Palworld 服务器", panel.ErrUnsafe)
 	}
 	current, err := s.ModInventory()
 	if err != nil {
 		return modmodel.Inventory{}, err
 	}
 	target := filepath.Join(s.config.InstallDir, "Mods", "Workshop", workshopID)
-	if _, err := os.Lstat(target); err == nil {
-		return modmodel.Inventory{}, fmt.Errorf("%w: Workshop ID %s 已存在，当前版本不会覆盖现有模组", panel.ErrUnsafe, workshopID)
+	if request.Update {
+		if request.InventoryRevision != current.Revision || request.ModID == "" {
+			return modmodel.Inventory{}, fmt.Errorf("%w: 请重新扫描后选择要更新的模组", panel.ErrUnsafe)
+		}
+	} else if _, err := os.Lstat(target); err == nil {
+		return modmodel.Inventory{}, fmt.Errorf("%w: Workshop ID %s 已存在，请从对应模组卡片更新", panel.ErrUnsafe, workshopID)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return modmodel.Inventory{}, err
 	}
@@ -81,6 +86,13 @@ func (s *Service) InstallWorkshopPackage(ctx context.Context, request modmodel.P
 	}
 
 	stagingParent := filepath.Join(s.config.InstallDir, "Mods", ".hearth-staging")
+	for _, dir := range []string{filepath.Dir(stagingParent), stagingParent, filepath.Dir(target)} {
+		if fi, err := os.Lstat(dir); err == nil && !fi.IsDir() {
+			return modmodel.Inventory{}, fmt.Errorf("%w: 模组路径不是普通目录：%s", panel.ErrUnsafe, dir)
+		} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return modmodel.Inventory{}, err
+		}
+	}
 	if err := os.MkdirAll(stagingParent, 0o700); err != nil {
 		return modmodel.Inventory{}, fmt.Errorf("create mod staging directory: %w", err)
 	}
@@ -118,6 +130,12 @@ func (s *Service) InstallWorkshopPackage(ctx context.Context, request modmodel.P
 			warning = "Info.json 未明确允许服务端部署"
 		}
 		return modmodel.Inventory{}, fmt.Errorf("%w: %s", panel.ErrInvalid, warning)
+	}
+	if request.Update {
+		if info.PackageName != request.ModID {
+			return modmodel.Inventory{}, fmt.Errorf("%w: ZIP 的 PackageName 与目标模组不一致", panel.ErrInvalid)
+		}
+		return s.updateWorkshopPackage(ctx, current, workshopID, info, packageRoot, target)
 	}
 	for _, installed := range current.Mods {
 		if strings.EqualFold(installed.ID, info.PackageName) {

@@ -1274,7 +1274,11 @@ func (s *Service) backup(running bool, report taskReporter) error {
 }
 
 func (s *Service) createBackup() (string, error) {
-	path, err := createBackup(s.config.InstallDir, s.config.SettingsFile, s.config.BackupDir)
+	return s.createBackupWithMod("")
+}
+
+func (s *Service) createBackupWithMod(workshopID string) (string, error) {
+	path, err := createBackup(s.config.InstallDir, s.config.SettingsFile, s.config.BackupDir, workshopID)
 	if err == nil {
 		now := time.Now()
 		retention, retentionErr := pruneBackups(

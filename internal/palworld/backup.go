@@ -26,7 +26,7 @@ type managedBackup struct {
 	size      int64
 }
 
-func createBackup(installDir, settingsFile, backupDir string) (string, error) {
+func createBackup(installDir, settingsFile, backupDir, workshopID string) (string, error) {
 	if err := os.MkdirAll(backupDir, 0o700); err != nil {
 		return "", fmt.Errorf("create backup directory: %w", err)
 	}
@@ -46,7 +46,7 @@ func createBackup(installDir, settingsFile, backupDir string) (string, error) {
 
 	archive := zip.NewWriter(temp)
 	saveRoot := filepath.Join(installDir, "Pal", "Saved", "SaveGames")
-	if err := addDirectoryToArchive(archive, saveRoot, "SaveGames"); err != nil {
+	if err := addDirectoryToArchive(archive, saveRoot, "SaveGames", false); err != nil {
 		_ = archive.Close()
 		return "", err
 	}
@@ -61,6 +61,13 @@ func createBackup(installDir, settingsFile, backupDir string) (string, error) {
 		if err := addOptionalModFileToArchive(archive, source, destination); err != nil {
 			_ = archive.Close()
 			return "", err
+		}
+	}
+	if workshopID != "" {
+		relative := filepath.Join("Mods", "Workshop", workshopID)
+		if err := addDirectoryToArchive(archive, filepath.Join(installDir, relative), relative, true); err != nil {
+			_ = archive.Close()
+			return "", fmt.Errorf("backup mod package: %w", err)
 		}
 	}
 	if err := archive.Close(); err != nil {
@@ -167,7 +174,7 @@ func managedBackupTime(name string, location *time.Location) (time.Time, bool) {
 	return parsed, err == nil
 }
 
-func addDirectoryToArchive(archive *zip.Writer, root, archiveRoot string) error {
+func addDirectoryToArchive(archive *zip.Writer, root, archiveRoot string, requireRegularFiles bool) error {
 	info, err := os.Stat(root)
 	if err != nil {
 		return fmt.Errorf("open Palworld save directory: %w", err)
@@ -178,6 +185,9 @@ func addDirectoryToArchive(archive *zip.Writer, root, archiveRoot string) error 
 	return filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
+		}
+		if requireRegularFiles && !entry.IsDir() && !entry.Type().IsRegular() {
+			return fmt.Errorf("cannot back up non-regular mod file: %s", path)
 		}
 		if entry.Type()&os.ModeSymlink != 0 {
 			if entry.IsDir() {

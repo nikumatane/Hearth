@@ -1,12 +1,13 @@
 {
   "name": "hearth-web",
   "private": true,
-  "version": "1.4.1-rc.3",
+  "version": "1.4.1",
   "license": "MIT",
   "packageManager": "pnpm@10.28.2",
   "pnpm": {
     "overrides": {
-      "nanoid": "3.3.18"
+      "nanoid": "3.3.18",
+      "source-map-js": "1.2.2"
     }
   },
   "type": "module",
@@ -19,13 +20,13 @@
     "@lucide/vue": "1.27.0",
     "lossless-json": "4.2.0",
     "pako": "2.1.0",
-    "vue": "3.5.40"
+    "vue": "3.5.42"
   },
   "devDependencies": {
     "@types/pako": "2.0.4",
     "@vitejs/plugin-vue": "6.0.8",
     "typescript": "6.0.3",
-    "vite": "8.1.5",
+    "vite": "8.1.6",
     "vite-plugin-wasm": "3.5.0",
     "vue-tsc": "3.3.8"
   }

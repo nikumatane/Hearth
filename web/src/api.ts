@@ -210,7 +210,7 @@ export type LoginAuditEntry = {
 export type OperationAuditEntry = {
   id: string;
   event: "member_created" | "member_updated" | "member_deleted" | "ip_rule_added" | "ip_rule_removed" |
-    "game_adopted" | "game_install_started" | "palworld_mod_installed" | "palworld_mod_change_started" |
+    "game_adopted" | "game_install_started" | "palworld_mod_installed" | "palworld_mod_updated" | "palworld_mod_change_started" |
     "dst_token_updated" | "system_settings_updated" |
     "panel_update_checked" | "panel_update_started" | "panel_update_succeeded" |
     "panel_update_rolled_back" | "panel_update_failed";
@@ -442,12 +442,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ reference })
     }),
-  installWorkshopMod: (id: string, workshopId: string, packageFile: File) => {
+  installWorkshopMod: (id: string, workshopId: string, packageFile: File, update?: { modId: string; revision: string }) => {
     const form = new FormData();
     form.set("workshopId", workshopId);
     form.set("confirm", "true");
     form.set("package", packageFile, packageFile.name);
-    return request<ModInventory>(`/api/v1/games/${encodeURIComponent(id)}/mods/workshop/install`, {
+    if (update) {
+      form.set("modId", update.modId);
+      form.set("inventoryRevision", update.revision);
+    }
+    return request<ModInventory>(`/api/v1/games/${encodeURIComponent(id)}/mods/workshop/${update ? "update" : "install"}`, {
       method: "POST",
       body: form
     });

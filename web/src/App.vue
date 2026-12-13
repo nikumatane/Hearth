@@ -180,6 +180,7 @@ const workshopLookupBusy = ref(false);
 const workshopConfirmed = ref(false);
 const workshopPackage = ref<File | null>(null);
 const workshopInstallBusy = ref(false);
+const modUpdate = ref<{ mod: ModDescriptor; revision: string; file: File | null } | null>(null);
 const workshopPackageInputKey = ref(0);
 const modChange = ref<{ mod: ModDescriptor; action: ModAction; plan: ModChangePlan } | null>(null);
 const modChangeBusy = ref(false);
@@ -451,6 +452,7 @@ function clearAuthenticatedState() {
   ipRules.value = [];
   management.value = null;
   modInventory.value = null;
+  modUpdate.value = null;
   modsError.value = "";
   panelUpdate.value = null;
   panelUpdateBusy.value = false;
@@ -683,26 +685,45 @@ async function lookupWorkshopMod() {
   }
 }
 
-function selectWorkshopPackage(event: Event) {
+function readWorkshopPackage(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0] ?? null;
-  if (!file) {
-    workshopPackage.value = null;
-    return;
-  }
+  if (!file) return null;
   if (!file.name.toLowerCase().endsWith(".zip")) {
     input.value = "";
-    workshopPackage.value = null;
     showToast("error", "请选择完整 Workshop 模组 ZIP 包");
-    return;
+    return null;
   }
   if (file.size <= 0 || file.size > 256 * 1024 * 1024) {
     input.value = "";
-    workshopPackage.value = null;
     showToast("error", "模组 ZIP 必须在 1 B 到 256 MiB 之间");
-    return;
+    return null;
   }
-  workshopPackage.value = file;
+  return file;
+}
+
+function selectWorkshopPackage(event: Event) {
+  workshopPackage.value = readWorkshopPackage(event);
+}
+
+async function updateWorkshopMod() {
+  const pending = modUpdate.value;
+  if (!pending?.file || workshopInstallBusy.value) return;
+  workshopInstallBusy.value = true;
+  try {
+    const mod = pending.mod;
+    const inventory = await api.installWorkshopMod("palworld", mod.sourceReference.split("/").pop()!, pending.file,
+      { modId: mod.id, revision: pending.revision });
+    if (modUpdate.value !== pending) return;
+    modInventory.value = inventory;
+    modUpdate.value = null;
+    showToast("success", `${mod.name} 已更新至 ${inventory.mods.find(item => item.id === mod.id)?.version}，服务器保持停止`);
+  } catch (error) {
+    if (isUnauthorized(error)) return handleSessionExpired();
+    showToast("error", error instanceof Error ? error.message : "模组更新失败");
+  } finally {
+    workshopInstallBusy.value = false;
+  }
 }
 
 async function installWorkshopMod() {
@@ -1921,6 +1942,7 @@ function operationActionLabel(entry: OperationAuditEntry) {
     case "game_adopted": return "接管游戏服务器";
     case "game_install_started": return "启动游戏安装";
     case "palworld_mod_installed": return "安装 Palworld 模组";
+    case "palworld_mod_updated": return "更新 Palworld 模组";
     case "palworld_mod_change_started": return "提交 Palworld 模组任务";
     case "dst_token_updated": return "更新 DST Cluster Token";
     case "system_settings_updated": return "保存后台设置";
@@ -1961,6 +1983,7 @@ function operationDetailLabel(entry: OperationAuditEntry) {
   if (entry.event === "member_deleted") return "成员凭据已删除，原会话已失效";
   if (entry.event === "game_adopted") return "已保存经确认的现有安装路径";
   if (entry.event === "game_install_started") return "安装任务已进入队列，完成后不会自动启动";
+  if (entry.event === "palworld_mod_updated") return entry.detail || "模组包已备份并更新，启用状态未修改";
   if (entry.event === "palworld_mod_installed") return entry.detail || "模组包已校验并安装，启用状态未修改";
   if (entry.event === "palworld_mod_change_started") return entry.detail || "Palworld 模组任务已进入执行队列";
   if (entry.event === "dst_token_updated") return "Token 已写入 DST cluster_token.txt；审计不保存 Token 内容";
@@ -2870,6 +2893,12 @@ function gameAccent(id: string) {
                     <Play v-else :size="14" />
                     {{ mod.enabled ? "停用模组" : "启用模组" }}
                   </button>
+                  <button
+                    v-if="mod.ownership === 'hearth'"
+                    class="button secondary small"
+                    :disabled="workshopInstallBusy || modChangeBusy || palworldGame?.state !== 'stopped'"
+                    @click="modUpdate = { mod, revision: modInventory!.revision, file: null }"
+                  >更新 ZIP</button>
                   <button
                     v-if="mod.ownership === 'hearth'"
                     class="button danger-ghost small"
@@ -4168,6 +4197,23 @@ function gameAccent(id: string) {
       </div>
     </Transition>
 
+    <Transition name="modal">
+      <div v-if="modUpdate" class="modal-backdrop" @click.self="!workshopInstallBusy && (modUpdate = null)">
+        <section class="confirm-modal mod-change-modal" role="dialog" aria-modal="true" aria-labelledby="mod-update-title">
+          <span class="eyebrow">WORKSHOP · {{ modUpdate.mod.id }}</span>
+          <h2 id="mod-update-title">更新 {{ modUpdate.mod.name }}</h2>
+          <p>当前版本：{{ modUpdate.mod.version || "未知" }} · {{ modUpdate.mod.sourceReference }}</p>
+          <p>请核对来源，选择版本号不同的完整 ZIP。面板不判断版本高低。备份后将替换整个目录，目录内自定义文件不会合并。启用状态不变，服务器保持停止。</p>
+          <input type="file" accept=".zip" aria-label="选择更新 ZIP" :disabled="workshopInstallBusy" @change="modUpdate.file = readWorkshopPackage($event)" />
+          <div class="modal-actions">
+            <button class="button secondary" :disabled="workshopInstallBusy" @click="modUpdate = null">取消</button>
+            <button class="button primary" :disabled="!modUpdate.file || workshopInstallBusy || palworldGame?.state !== 'stopped'" @click="updateWorkshopMod">
+              {{ workshopInstallBusy ? "正在校验、备份并更新…" : "确认更新" }}
+            </button>
+          </div>
+        </section>
+      </div>
+    </Transition>
     <Transition name="modal">
       <div v-if="modChange" class="modal-backdrop" @click.self="!modChangeBusy && (modChange = null)">
         <section class="confirm-modal mod-change-modal">
