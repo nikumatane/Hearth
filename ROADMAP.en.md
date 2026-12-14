@@ -85,17 +85,16 @@ Status: complete on Windows.
 
 ## 1.4.1 · Official Palworld mod management
 
-Status: in development (inventory, anonymous ID confirmation, stopped-server ZIP installation,
-existing-directory adoption, stopped-server enable/disable, and optional startup-health verification with safe
-rollback, recoverable quarantine removal, and declared-dependency protection are complete; stopped-server ZIP
-replacement awaits Windows acceptance testing. Dependencies are not installed automatically).
+Status: complete (Windows). Includes inventory, anonymous ID confirmation, stopped-server ZIP installation
+and updates, directory adoption, enable/disable, recoverable quarantine removal and declared-dependency
+checks. Dependencies are not installed automatically.
 
 - Support only the official Palworld dedicated-server package and Workshop-directory format. Inspect `Info.json`,
   server compatibility, package name, version, and dependencies instead of supporting legacy loose injectors or
   undeclared arbitrary file replacement.
-- Let administrators upload an official package or adopt an existing Workshop directory, then inspect, enable,
-  disable, or remove a mod. Every change is planned first, backs up mod configuration and saves, runs while stopped,
-  and is verified by a restart.
+- Back up mod settings and saves before enabling, disabling or removing mods, with optional startup checks.
+  Updates also back up the previous package, attempt rollback if directory replacement fails and leave the
+  server stopped on success.
 - Distinguish server-only, client-required, missing-dependency, and unknown-compatibility states. Hearth does not promise
   automatic conflict resolution and never stores Steam account passwords.
 

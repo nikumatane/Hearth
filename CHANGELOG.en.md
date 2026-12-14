@@ -11,7 +11,7 @@ Unreleased and moves to a version section when a formal package is built.
 
 Future releases are tracked in the [roadmap](ROADMAP.en.md).
 
-## 1.4.1 - 2026-12-13
+## 1.4.1 - 2026-12-14
 
 - Replace a managed Palworld mod with a different ZIP version while stopped. Back up the old package,
   attempt rollback on failure and audit successful updates.
